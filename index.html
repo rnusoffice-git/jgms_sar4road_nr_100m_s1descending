@@ -118,7 +118,13 @@
   let isFetchingPoints = false;
 
   const API_BASE_URL = "https://jgms-sar4road-nr-100m-s1descending.onrender.com";
-  const activeCategories = { sub: true, mod_sub: true, mod_up: true, up: true };
+  const activeCategories = {
+    fast_sub: true,
+    mod_sub: true,
+    stable: true,
+    mod_up: true,
+    fast_up: true
+   };
 
   // --- Dynamic description.txt Modal Fetch ---
   const infoModal = document.getElementById('infoModal');
@@ -190,14 +196,19 @@
   });
 
   function getCategoryKey(vel) {
-    if (vel < -15) return 'sub';
-    if (vel < 0) return 'mod_sub';
-    if (vel < 15) return 'mod_up';
-    return 'up';
+    if (vel < -20) return 'fast_sub';
+    if (vel < -5)  return 'mod_sub';
+    if (vel <= 5)  return 'stable';
+    if (vel <= 20) return 'mod_up';
+    return 'fast_up';
   }
 
   function getColor(vel) {
-    return vel < -15 ? '#d73027' : vel < 0 ? '#fdae61' : vel < 15 ? '#ffffbf' : '#1a9850';
+    if (vel < -20) return '#b35806'; // Dark orange (away)
+    if (vel < -5)  return '#fdb863'; // Light orange
+    if (vel <= 5)  return '#f7f7f7'; // Off-white (stable)
+    if (vel <= 20) return '#b2abd2'; // Light purple
+    return '#542788';
   }
 
   function getPointVelocity(feature) {
@@ -210,11 +221,12 @@
   legend.onAdd = function () {
     const div = L.DomUtil.create('div', 'legend-control');
     div.innerHTML = `
-      <div class="legend-title">Velocity (mm/yr)</div>
-      <div class="legend-item" id="leg-sub" onclick="toggleLegendCategory('sub')"><span class="legend-color" style="background: #d73027;"></span> &lt; -15 (Away from satellite)</div>
-      <div class="legend-item" id="leg-mod_sub" onclick="toggleLegendCategory('mod_sub')"><span class="legend-color" style="background: #fdae61;"></span> -15 to 0</div>
-      <div class="legend-item" id="leg-mod_up" onclick="toggleLegendCategory('mod_up')"><span class="legend-color" style="background: #ffffbf;"></span> 0 to 15</div>
-      <div class="legend-item" id="leg-up" onclick="toggleLegendCategory('up')"><span class="legend-color" style="background: #1a9850;"></span> &gt; 15 (Towards the satellite)</div>
+      <div class="legend-title">LOS Velocity (mm/yr)</div>
+      <div class="legend-item" id="leg-fast_sub" onclick="toggleLegendCategory('fast_sub')"><span class="legend-color" style="background: #b35806;"></span> &lt; -20 (Away from satellite)</div>
+      <div class="legend-item" id="leg-mod_sub" onclick="toggleLegendCategory('mod_sub')"><span class="legend-color" style="background: #fdb863;"></span> -20 to -5</div>
+      <div class="legend-item" id="leg-stable" onclick="toggleLegendCategory('stable')"><span class="legend-color" style="background: #f7f7f7;"></span> -5 to 5 (Stable)</div>
+      <div class="legend-item" id="leg-mod_up" onclick="toggleLegendCategory('mod_up')"><span class="legend-color" style="background: #b2abd2;"></span> 5 to 20</div>
+      <div class="legend-item" id="leg-fast_up" onclick="toggleLegendCategory('fast_up')"><span class="legend-color" style="background: #542788;"></span> &gt; 20 (Towards satellite)</div>
       <div class="legend-item" style="cursor: default; opacity: 0.9; margin-top: 4px; border-top: 1px solid #e9ecef; padding-top: 3px;"><span class="legend-color" style="background: #0055ff;"></span> Reference Point (★)</div>
     `;
     L.DomEvent.disableClickPropagation(div);
@@ -375,21 +387,47 @@
   map.on('moveend', loadVisiblePoints);
   loadVisiblePoints();
 
-  // Download CSV
+  // Download CSV (Windows, Mac, & Mobile safe)
   function downloadCSV() {
-    if (!activeData || !activeData.dates) return;
+    if (!activeData || !Array.isArray(activeData.dates) || activeData.dates.length === 0) return;
     const m = activeData.metadata || {};
-    let csv = "data:text/csv;charset=utf-8,";
-    csv += `# METADATA INFORMATION\nFID,${m.fid ?? m.FID ?? ''}\nCODE,${m.code ?? m.CODE ?? ''}\nLatitude,${m.latitude ?? m.LATITUDE ?? ''}\nLongitude,${m.longitude ?? m.LONGITUDE ?? ''}\nHeight (m),${m.height ?? m.HEIGHT ?? ''}\nVelocity (mm/yr),${m.vel ?? m.VEL ?? ''}\nCoherence,${m.coherence ?? m.COHERENCE ?? ''}\nIncidence Angle (deg),${m.inc_angle ?? m.INC_ANGLE ?? ''}\nAzimuth Angle (deg),${m.az_angle ?? m.AZ_ANGLE ?? ''}\nHeading (deg),${m.heading ?? m.HEADING ?? ''}\nReference Lat,${m.ref_lat ?? m.REF_LAT ?? ''}\nReference Lon,${m.ref_lon ?? m.REF_LON ?? ''}\nFile Name,${m.file_name ?? m.FILE_NAME ?? ''}\n\n`;
-    csv += `# TIME SERIES DATA\nDate,Displacement_mm\n`;
-    activeData.dates.forEach((d, i) => { csv += `${d},${activeData.displacement[i]}\n`; });
+
+    const lines = [
+      "# METADATA INFORMATION",
+      `FID,${m.fid ?? m.FID ?? ''}`,
+      `CODE,${m.code ?? m.CODE ?? ''}`,
+      `Latitude,${m.latitude ?? m.LATITUDE ?? ''}`,
+      `Longitude,${m.longitude ?? m.LONGITUDE ?? ''}`,
+      `Height (m),${m.height ?? m.HEIGHT ?? ''}`,
+      `Velocity (mm/yr),${m.vel ?? m.VEL ?? ''}`,
+      `Coherence,${m.coherence ?? m.COHERENCE ?? ''}`,
+      `Incidence Angle (deg),${m.inc_angle ?? m.INC_ANGLE ?? ''}`,
+      `Azimuth Angle (deg),${m.az_angle ?? m.AZ_ANGLE ?? ''}`,
+      `Heading (deg),${m.heading ?? m.HEADING ?? ''}`,
+      `Reference Lat,${m.ref_lat ?? m.REF_LAT ?? ''}`,
+      `Reference Lon,${m.ref_lon ?? m.REF_LON ?? ''}`,
+      `File Name,${m.file_name ?? m.FILE_NAME ?? ''}`,
+      "",
+      "# TIME SERIES DATA",
+      "Date,Displacement_mm"
+    ];
+
+    activeData.dates.forEach((d, i) => {
+      lines.push(`${d},${activeData.displacement[i] ?? ''}`);
+    });
+
+    const csvContent = "\uFEFF" + lines.join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
 
     const link = document.createElement("a");
-    link.href = encodeURI(csv);
+    link.href = url;
     link.download = `InSAR_${m.code ?? m.CODE ?? 'point'}_FID_${m.fid ?? m.FID ?? 'data'}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 </script>
 </body>
