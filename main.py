@@ -27,17 +27,16 @@ def ensure_file_exists(filename: str):
             filename=filename,
             repo_type="dataset",
             token=HF_TOKEN,
-            local_dir="."
+            local_dir=".",
+            force_download=False,
         )
         print(f"{filename} download complete!")
 
-@app.on_event("startup")
-def startup_event():
-    print("Pre-downloading essential datasets...")
-    ensure_file_exists("metadata.duckdb")
-    ensure_file_exists("reference_points.geojson")
-    ensure_file_exists("timeseries.parquet")
-    print("Backend ready!")
+def get_duckdb_con(db_path: str = ":memory:", read_only: bool = False):
+    con = duckdb.connect(db_path, read_only=read_only)
+    con.execute("SET memory_limit = '256MB';")
+    con.execute("SET threads = 1;")
+    return con
 
 @app.get("/")
 def root():
@@ -57,7 +56,7 @@ def get_insar_map_points(
     limit: int = Query(8000)
 ):
     ensure_file_exists("metadata.duckdb")
-    con = duckdb.connect("metadata.duckdb", read_only=True)
+    con = get_duckdb_con("metadata.duckdb", read_only=True)
 
     cols_info = con.execute("DESCRIBE metadata").fetchall()
     cols = [r[0] for r in cols_info]
@@ -71,15 +70,15 @@ def get_insar_map_points(
     if None not in (min_lat, max_lat, min_lon, max_lon):
         query = f"""
             SELECT {gid_col}, {lat_col}, {lon_col}, {vel_col}
-            FROM metadata 
-            WHERE {lat_col} BETWEEN ? AND ? 
+            FROM metadata
+            WHERE {lat_col} BETWEEN ? AND ?
               AND {lon_col} BETWEEN ? AND ?
             LIMIT ?
         """
         params = [min_lat, max_lat, min_lon, max_lon, limit]
     else:
-        query = f"SELECT {gid_col}, {lat_col}, {lon_col}, {vel_col} FROM metadata LIMIT 3000"
-        params = [limit]
+        query = f"SELECT {gid_col}, {lat_col}, {lon_col}, {vel_col} FROM metadata LIMIT ?"
+        params = [min(limit, 3000)]
 
     rows = con.execute(query, params).fetchall()
     con.close()
@@ -103,7 +102,7 @@ def get_insar_map_points(
 @app.get("/point/{global_id}")
 def get_point_details(global_id: str):
     """
-    Fetches point metadata and time-series by cross-matching global_id, fid, 
+    Fetches point metadata and time-series by cross-matching global_id, fid,
     and code dynamically across metadata.duckdb and timeseries.parquet.
     """
     ensure_file_exists("metadata.duckdb")
@@ -116,19 +115,18 @@ def get_point_details(global_id: str):
     dates = []
     displacement = []
 
-    # 1. Dynamic Metadata Match (Checks global_id, fid, code, and id columns)
     try:
-        m_con = duckdb.connect("metadata.duckdb", read_only=True)
+        m_con = get_duckdb_con("metadata.duckdb", read_only=True)
         m_cols_info = m_con.execute("DESCRIBE metadata").fetchall()
         m_cols = [r[0] for r in m_cols_info]
         m_cols_lower = [c.lower() for c in m_cols]
 
         id_cols = [c for c, cl in zip(m_cols, m_cols_lower) if cl in ['global_id', 'fid', 'code', 'id', 'point_id']]
-        
+
         if id_cols:
             where_clauses = [f"CAST({col} AS VARCHAR) = ?" for col in id_cols]
             sql = f"SELECT * FROM metadata WHERE {' OR '.join(where_clauses)} LIMIT 1"
-            
+
             row = m_con.execute(sql, [target_id] * len(id_cols)).fetchone()
             if not row and clean_id != target_id:
                 row = m_con.execute(sql, [clean_id] * len(id_cols)).fetchone()
@@ -139,9 +137,8 @@ def get_point_details(global_id: str):
     except Exception as e:
         print(f"Metadata query error: {e}")
 
-    # 2. Dynamic Time Series Match in Parquet
     try:
-        ts_con = duckdb.connect()
+        ts_con = get_duckdb_con()
         ts_cols_info = ts_con.execute("DESCRIBE SELECT * FROM read_parquet('timeseries.parquet')").fetchall()
         ts_cols = [r[0] for r in ts_cols_info]
         ts_cols_lower = [c.lower() for c in ts_cols]
@@ -150,12 +147,11 @@ def get_point_details(global_id: str):
         date_col = next((c for c, cl in zip(ts_cols, ts_cols_lower) if 'date' in cl or 'time' in cl or 'epoch' in cl), None)
         disp_col = next((c for c, cl in zip(ts_cols, ts_cols_lower) if 'disp' in cl or 'val' in cl or 'd' == cl), None)
 
-        # Build candidate search list (request ID + metadata FID/CODE)
         search_vals = list(dict.fromkeys([
-            target_id, 
-            clean_id, 
-            str(metadata.get('global_id', '')), 
-            str(metadata.get('fid', '')), 
+            target_id,
+            clean_id,
+            str(metadata.get('global_id', '')),
+            str(metadata.get('fid', '')),
             str(metadata.get('code', ''))
         ]))
         search_vals = [v for v in search_vals if v]
