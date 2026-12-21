@@ -9,14 +9,14 @@ app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["https://rnusoffice-git.github.io"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 HF_TOKEN = os.getenv("HF_TOKEN")
-HF_REPO_ID = os.getenv("HF_REPO_ID", "rnus/jgms_sar4road_nat_200m_s1descending")
+HF_REPO_ID = os.getenv("HF_REPO_ID", "rnus/jgms_sar4road_nat_100m_s1descending")
 
 def ensure_file_exists(filename: str):
     """Downloads required dataset files from Hugging Face repo if not cached locally."""
