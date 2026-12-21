@@ -46,7 +46,7 @@
     .legend-title { font-weight: 700; margin-bottom: 5px; color: #212529; font-size: 0.78rem; border-bottom: 1px solid #dee2e6; padding-bottom: 3px; }
     .legend-item { display: flex; align-items: center; margin-bottom: 4px; cursor: pointer; user-select: none; transition: opacity 0.2s; }
     .legend-item.disabled { opacity: 0.3; text-decoration: line-through; }
-    .legend-color { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 6px; border: 0.5px solid #000; flex-shrink: 0; }
+    .legend-color { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 6px; border: 0.5px solid #777777; flex-shrink: 0; }
 
     #panel { height: calc(55vh - 45px); width: 100%; padding: 12px; background: #ffffff; overflow-y: auto; border-top: 2px solid #e0e0e0; }
 
@@ -204,10 +204,10 @@
   }
 
   function getColor(vel) {
-    if (vel < -20) return '#b35806'; // Dark orange (away)
-    if (vel < -5)  return '#fdb863'; // Light orange
-    if (vel <= 5)  return '#f7f7f7'; // Off-white (stable)
-    if (vel <= 20) return '#b2abd2'; // Light purple
+    if (vel < -20) return '#D55E00'; // Strong vermilion (away)
+    if (vel < -5)  return '#F0A352'; // Soft orange
+    if (vel <= 5)  return '#E0E0E0'; // Light grey (stable)
+    if (vel <= 20) return '#56B4E9'; // Sky blue (towards)
     return '#542788';
   }
 
@@ -222,12 +222,13 @@
     const div = L.DomUtil.create('div', 'legend-control');
     div.innerHTML = `
       <div class="legend-title">LOS Velocity (mm/yr)</div>
-      <div class="legend-item" id="leg-fast_sub" onclick="toggleLegendCategory('fast_sub')"><span class="legend-color" style="background: #b35806;"></span> &lt; -20 (Away from satellite)</div>
-      <div class="legend-item" id="leg-mod_sub" onclick="toggleLegendCategory('mod_sub')"><span class="legend-color" style="background: #fdb863;"></span> -20 to -5</div>
-      <div class="legend-item" id="leg-stable" onclick="toggleLegendCategory('stable')"><span class="legend-color" style="background: #f7f7f7;"></span> -5 to 5 (Stable)</div>
-      <div class="legend-item" id="leg-mod_up" onclick="toggleLegendCategory('mod_up')"><span class="legend-color" style="background: #b2abd2;"></span> 5 to 20</div>
-      <div class="legend-item" id="leg-fast_up" onclick="toggleLegendCategory('fast_up')"><span class="legend-color" style="background: #542788;"></span> &gt; 20 (Towards satellite)</div>
-      <div class="legend-item" style="cursor: default; opacity: 0.9; margin-top: 4px; border-top: 1px solid #e9ecef; padding-top: 3px;"><span class="legend-color" style="background: #0055ff;"></span> Reference Point (★)</div>
+      <div class="legend-title">Velocity (mm/yr)</div>
+      <div class="legend-item" id="leg-fast_sub" onclick="toggleLegendCategory('fast_sub')"><span class="legend-color" style="background: #D55E00;"></span> &lt; -20 (Away from satellite)</div>
+      <div class="legend-item" id="leg-mod_sub" onclick="toggleLegendCategory('mod_sub')"><span class="legend-color" style="background: #F0A352;"></span> -20 to -5</div>
+      <div class="legend-item" id="leg-stable" onclick="toggleLegendCategory('stable')"><span class="legend-color" style="background: #E0E0E0;"></span> -5 to 5 (Stable)</div>
+      <div class="legend-item" id="leg-mod_up" onclick="toggleLegendCategory('mod_up')"><span class="legend-color" style="background: #56B4E9;"></span> 5 to 20</div>
+      <div class="legend-item" id="leg-fast_up" onclick="toggleLegendCategory('fast_up')"><span class="legend-color" style="background: #0052A5;"></span> &gt; 20 (Towards satellite)</div>
+      <div class="legend-item" style="cursor: default; opacity: 0.9; margin-top: 4px; border-top: 1px solid #e9ecef; padding-top: 3px;"><span class="legend-color" style="background: #CC79A7; border: 1.5px solid #fff;"></span> Reference Point (★)</div>
     `;
     L.DomEvent.disableClickPropagation(div);
     return div;
@@ -267,24 +268,24 @@
       const cat = getCategoryKey(vel);
       const isVisible = activeCategories[cat];
       return L.circleMarker(latlng, {
-        radius: isVisible ? 6 : 0,
+        radius: isVisible ? 5 : 0,
         fillColor: getColor(vel),
-        color: '#000',
+        color: '#777777', // Soft grey border instead of black 
         weight: 0.5,
-        opacity: isVisible ? 1 : 0,
-        fillOpacity: isVisible ? 0.85 : 0,
+        opacity: isVisible ? 0.8 : 0,
+        fillOpacity: isVisible ? 0.9 : 0,
         interactive: isVisible
       });
     },
     onEachFeature: (feature, layer) => {
       layer.on('mouseover', function () {
-        this.setStyle({ weight: 2, radius: 8 });
+        this.setStyle({ weight: 1.5, color: '#333333', radius: 7 });
       });
       layer.on('mouseout', function () {
         const vel = getPointVelocity(feature);
         const cat = getCategoryKey(vel);
         const isVisible = activeCategories[cat];
-        this.setStyle({ weight: 0.5, radius: isVisible ? 6 : 0 });
+        this.setStyle({ weight: 0.5, color: '#777777', radius: isVisible ? 5 : 0 });
       });
 
       // Point Click Handler
